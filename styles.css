@@ -114,6 +114,15 @@ body {
   background: #070b14;
   border-right: 1px solid var(--border);
   height: 100% !important;
+  overflow: hidden;
+}
+
+.gfx .lane-track {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  will-change: transform;
 }
 
 .gfx .lane {
@@ -167,6 +176,7 @@ body {
 .gfx .scroll {
   flex: 1;
   overflow: auto;
+  overscroll-behavior: contain;
 }
 
 .gfx .scroll::-webkit-scrollbar {
@@ -177,6 +187,23 @@ body {
 .gfx .scroll::-webkit-scrollbar-thumb {
   background: #1f2c4a;
   border-radius: 6px;
+}
+
+.gfx .scroll::-webkit-scrollbar-thumb:hover {
+  background: #2c3f66;
+}
+
+.gfx .scroll::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+.gfx .scroll.panning {
+  cursor: grabbing;
+}
+
+.gfx .scroll.panning * {
+  cursor: grabbing !important;
+  user-select: none;
 }
 
 .gfx svg {
@@ -523,6 +550,65 @@ body {
 
 .gfx select:disabled {
   opacity: .4;
+}
+
+.gfx input[type="text"] {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text);
+  background: #0c142a;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 7px 8px;
+  outline: none;
+  transition: .15s;
+}
+
+.gfx input[type="text"]:focus {
+  border-color: #34507e;
+}
+
+.gfx input[type="text"]:disabled {
+  opacity: .4;
+}
+
+.gfx input[type="text"]::placeholder {
+  color: var(--muted);
+}
+
+.gfx .brrow {
+  display: flex;
+  align-items: stretch;
+  margin: 14px 0;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: #0c142a;
+  overflow: hidden;
+}
+
+.gfx .brpre {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 9px 11px;
+  display: flex;
+  align-items: center;
+  border-right: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+.gfx .brrow input[type="text"] {
+  border: 0;
+  background: transparent;
+  border-radius: 0;
+  font-size: 12px;
+  padding: 9px 11px;
+}
+
+.gfx .brrow input[type="text"]:focus {
+  border: 0;
 }
 
 .gfx .g3 {

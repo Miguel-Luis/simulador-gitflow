@@ -9,7 +9,7 @@
 
   var COL = {
     main: '#ffd166', develop: '#22d3ee', release: '#fb923c', hotfix: '#fb7185',
-    f: ['#a78bfa', '#f472b6', '#a3e635']
+    f: ['#a78bfa', '#f472b6', '#a3e635', '#60a5fa', '#34d399', '#e879f9', '#facc15']
   };
   var MT = 32, LS = 36, ML = 50, CS = 64, H = 290;
   function laneY(l) { return MT + l * LS; }
@@ -111,6 +111,11 @@
   }
   function render() {
     var map = {}; G.commits.forEach(function (c) { map[c.id] = c; });
+    var maxLane = 0;
+    Object.keys(G.branches).forEach(function (k) {
+      if (G.branches[k].lane > maxLane) maxLane = G.branches[k].lane;
+    });
+    H = Math.max(290, MT + (maxLane + 1) * LS + 24);
     var W = Math.max(560, ML * 2 + G.nextCol * CS), s = '';
     Object.keys(G.branches).map(function (k) { return G.branches[k]; })
       .sort(function (a, b) { return a.lane - b.lane; }).forEach(function (b) {
@@ -133,18 +138,24 @@
     });
   }
   function renderLanes() {
-    lanesEl.style.height = H + 'px'; lanesEl.innerHTML = '';
+    lanesEl.innerHTML = '';
+    var track = document.createElement('div');
+    track.className = 'lane-track';
+    track.style.height = H + 'px';
     Object.keys(G.branches).map(function (k) { return G.branches[k]; })
       .sort(function (a, b) { return a.lane - b.lane; }).forEach(function (b) {
         var y = laneY(b.lane), d = document.createElement('div');
         d.className = 'lane' + (G.head === b.name ? ' on' : '') + (closed.has(b.name) ? ' cl' : '');
         d.style.top = (y - 14) + 'px';
+        d.title = b.name;
         d.innerHTML = '<span class="dot" style="background:' + b.color
           + ';box-shadow:0 0 7px ' + b.color + '"></span>'
           + '<span class="lnm" style="color:' + b.color + '">' + b.name + '</span>'
           + (G.head === b.name ? '<span class="hb">HEAD</span>' : '');
-        lanesEl.appendChild(d);
+        track.appendChild(d);
       });
+    track.style.transform = 'translateY(' + (-scroll.scrollTop) + 'px)';
+    lanesEl.appendChild(track);
   }
 
   function hideTip() { tip.classList.remove('on'); }
@@ -164,6 +175,36 @@
     var id = g.getAttribute('data-id');
     var c = G.commits.filter(function (x) { return x.id === id; })[0];
     if (c) showTip(c, e);
+  });
+
+  scroll.addEventListener('scroll', function () {
+    var track = lanesEl.firstElementChild;
+    if (track) track.style.transform = 'translateY(' + (-scroll.scrollTop) + 'px)';
+  });
+
+  var panState = null;
+  scroll.addEventListener('mousedown', function (e) {
+    if (e.button !== 1) return;
+    e.preventDefault();
+    panState = {
+      x: e.clientX, y: e.clientY,
+      sx: scroll.scrollLeft, sy: scroll.scrollTop
+    };
+    scroll.classList.add('panning');
+    hideTip();
+  });
+  document.addEventListener('mousemove', function (e) {
+    if (!panState) return;
+    scroll.scrollLeft = panState.sx - (e.clientX - panState.x);
+    scroll.scrollTop = panState.sy - (e.clientY - panState.y);
+  });
+  function endPan() {
+    if (panState) { panState = null; scroll.classList.remove('panning'); }
+  }
+  document.addEventListener('mouseup', endPan);
+  document.addEventListener('mouseleave', endPan);
+  scroll.addEventListener('auxclick', function (e) {
+    if (e.button === 1) e.preventDefault();
   });
 
   function showModal(html) {
@@ -392,76 +433,129 @@
     return Object.keys(G.branches).map(function (k) { return G.branches[k]; })
       .filter(function (b) { return b.type === type && !closed.has(b.name); });
   }
+  function nextLane(preferred) {
+    var used = {};
+    Object.keys(G.branches).forEach(function (k) { used[G.branches[k].lane] = true; });
+    if (preferred != null && !used[preferred]) return preferred;
+    var l = 4;
+    while (used[l]) l++;
+    return l;
+  }
+  function featColor() {
+    var used = {};
+    Object.keys(G.branches).forEach(function (k) {
+      var b = G.branches[k];
+      if (b.type === 'feature' && !closed.has(b.name)) used[b.color] = true;
+    });
+    for (var i = 0; i < COL.f.length; i++) if (!used[COL.f[i]]) return COL.f[i];
+    var feats = Object.keys(G.branches).filter(function (k) {
+      return G.branches[k].type === 'feature';
+    }).length;
+    return COL.f[feats % COL.f.length];
+  }
+  function parseSemver(s) {
+    var m = /^(\d+)\.(\d+)\.(\d+)$/.exec(s);
+    return m ? [+m[1], +m[2], +m[3]] : null;
+  }
+
   function renderBox() {
     var open = ['feature', 'release', 'hotfix'].reduce(function (a, t) {
       return a.concat(openBr(t));
     }, []);
-    var feats = Object.keys(G.branches).map(function (k) { return G.branches[k]; })
-      .filter(function (b) { return b.type === 'feature'; }).length;
     var none = open.length === 0;
     var opts = open.map(function (b) {
-      return '<option value="' + b.name + '">' + b.name
-        + '</option>';
+      return '<option value="' + esc(b.name) + '">' + esc(b.name) + '</option>';
     }).join('');
-    var hint = none ? 'Crea una rama feature para empezar. En Gitflow nunca se programa directamente sobre main ni develop.'
-      : 'Versión en producción: ' + prodVersion.join('.') + '. Haz commits y abre un Pull Request cuando estén listas.';
+    var hint = none
+      ? 'Crea una rama feature, release o hotfix para empezar. En Gitflow nunca se programa directamente sobre main ni develop.'
+      : 'Versión en producción: ' + prodVersion.join('.') + '. Selecciona una rama, escribe el mensaje y haz commit.';
     pane.innerHTML = '<h3>Sandbox libre</h3>'
-      + '<p class="intro">Construye tu propio flujo: crea ramas, haz commits y abre Pull Requests. El grafo se actualiza al instante.</p>'
-      + '<div class="grp"><label>Hacer un commit</label><div class="row">'
-      + '<select id="bsel"' + (none ? ' disabled' : '') + '>' + opts + '</select>'
-      + '<button class="btn" id="bcommit"' + (none ? ' disabled' : '') + '>+ Commit</button></div></div>'
+      + '<p class="intro">Construye tu propio flujo: crea las ramas que quieras, escribe tus propios commits y abre Pull Requests. El grafo se actualiza al instante.</p>'
+      + '<div class="grp"><label>Rama activa</label>'
+      + '<select id="bsel"' + (none ? ' disabled' : '') + '>' + opts + '</select></div>'
+      + '<div class="grp"><label>Mensaje del commit</label><div class="row">'
+      + '<input type="text" id="bmsg" placeholder="Describe lo que hiciste"'
+      + (none ? ' disabled' : '') + ' autocomplete="off" maxlength="80">'
+      + '<button class="btn" id="bcommit"' + (none ? ' disabled' : '') + '>+ Commit</button>'
+      + '</div></div>'
       + '<div class="grp"><label>Crear una rama nueva</label><div class="g3">'
-      + '<button class="btn" id="bfeat"' + (feats >= 3 ? ' disabled' : '') + '>Feature</button>'
-      + '<button class="btn" id="brel"' + (openBr('release').length ? ' disabled' : '') + '>Release</button>'
-      + '<button class="btn" id="bhot"' + (openBr('hotfix').length ? ' disabled' : '') + '>Hotfix</button></div></div>'
+      + '<button class="btn" id="bfeat">Feature</button>'
+      + '<button class="btn" id="brel">Release</button>'
+      + '<button class="btn" id="bhot">Hotfix</button></div></div>'
       + '<button class="btn pri wide" id="bpr"' + (none ? ' disabled' : '') + '>Abrir Pull Request</button>'
       + '<div class="hint">' + hint + '</div>'
       + '<button class="btn gh wide" id="breset">&#8635; Reiniciar sandbox</button>'
       + legendHTML();
     var bsel = document.getElementById('bsel');
-    document.getElementById('bcommit').onclick = function () {
-      if (!bsel.value) return; var b = G.branches[bsel.value];
-      var pool = {
-        feature: ['Implementa la lógica', 'Agrega estilos', 'Escribe pruebas',
-          'Mejora la validación', 'Refactoriza el código'],
-        release: ['Corrige textos', 'Ajustes de QA', 'Actualiza el changelog'],
-        hotfix: ['Aplica la corrección', 'Agrega prueba de regresión']
-      };
-      var arr = pool[b.type] || pool.feature;
-      doCommit(bsel.value, arr[Math.floor(Math.random() * arr.length)]);
+    var bmsg = document.getElementById('bmsg');
+    function commitClick() {
+      if (!bsel.value) return;
+      var msg = (bmsg.value || '').trim();
+      if (!msg) { toast('Escribe un mensaje para el commit.'); bmsg.focus(); return; }
+      doCommit(bsel.value, msg);
+      bmsg.value = '';
       render(); renderBox();
-    };
-    document.getElementById('bfeat').onclick = boxFeature;
-    document.getElementById('brel').onclick = boxRelease;
-    document.getElementById('bhot').onclick = boxHotfix;
+      var nb = document.getElementById('bsel');
+      if (nb) nb.value = G.head;
+    }
+    document.getElementById('bcommit').onclick = commitClick;
+    if (bmsg) bmsg.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); commitClick(); }
+    });
+    document.getElementById('bfeat').onclick = function () { openBranchModal('feature'); };
+    document.getElementById('brel').onclick = function () { openBranchModal('release'); };
+    document.getElementById('bhot').onclick = function () { openBranchModal('hotfix'); };
     document.getElementById('bpr').onclick = boxPR;
     document.getElementById('breset').onclick = initBox;
   }
-  function boxFeature() {
-    var feats = Object.keys(G.branches).map(function (k) { return G.branches[k]; })
-      .filter(function (b) { return b.type === 'feature'; });
-    if (feats.length >= 3) { toast('Máximo 3 features. Reinicia para más.'); return; }
-    var names = ['login', 'carrito', 'perfil', 'buscador', 'pagos', 'panel'];
-    var name = 'feature/' + names[feats.length % names.length];
-    if (G.branches[name]) { toast('Esa rama ya existe.'); return; }
-    addBranch(name, 'feature', 4 + feats.length, COL.f[feats.length], 'develop');
-    doCommit(name, 'Inicia ' + name.split('/')[1]);
-    render(); renderBox(); toast('Rama creada: ' + name);
+  function openBranchModal(type) {
+    var prefix = type + '/';
+    var color = type === 'feature' ? featColor()
+      : type === 'release' ? COL.release : COL.hotfix;
+    var fromBranch = type === 'hotfix' ? 'main' : 'develop';
+    var defaultSuffix = '';
+    if (type === 'release') defaultSuffix = [prodVersion[0], prodVersion[1] + 1, 0].join('.');
+    if (type === 'hotfix') defaultSuffix = [prodVersion[0], prodVersion[1], prodVersion[2] + 1].join('.');
+    var typeDesc = type === 'feature' ? 'una funcionalidad nueva'
+      : type === 'release' ? 'una versión en preparación' : 'un parche urgente';
+    showModal('<span class="prbadge">Nueva rama ' + type + '</span>'
+      + '<h4>Crea ' + typeDesc + '</h4>'
+      + '<p class="pdesc">Escribe el nombre que quieras. La rama empezará con <code>' + prefix + '</code> y nacerá desde <b>' + fromBranch + '</b>.</p>'
+      + '<div class="brrow">'
+      + '<span class="brpre" style="color:' + color + ';background:' + color + '1f">' + prefix + '</span>'
+      + '<input type="text" id="brsuf" autocomplete="off" placeholder="nombre" value="' + esc(defaultSuffix) + '">'
+      + '</div>'
+      + '<div class="pf-row"><button class="btn gh" data-x="c">Cancelar</button>'
+      + '<button class="btn ok" data-x="a">Crear rama</button></div>');
+    var input = document.getElementById('brsuf');
+    setTimeout(function () { input.focus(); input.select(); }, 30);
+    function tryCreate() {
+      var raw = (input.value || '').trim().replace(/\s+/g, '-');
+      if (raw.indexOf(prefix) === 0) raw = raw.substring(prefix.length);
+      raw = raw.replace(/^\/+|\/+$/g, '');
+      if (!raw) { toast('Escribe un nombre para la rama.'); input.focus(); return; }
+      if (/[~^:?*\[\\]/.test(raw)) { toast('El nombre tiene caracteres no permitidos.'); input.focus(); return; }
+      var name = prefix + raw;
+      if (G.branches[name]) { toast('Esa rama ya existe.'); input.focus(); return; }
+      closeModal();
+      createCustomBranch(type, name, color, fromBranch);
+    }
+    back.querySelector('[data-x="c"]').onclick = closeModal;
+    back.querySelector('[data-x="a"]').onclick = tryCreate;
+    input.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); tryCreate(); }
+    });
   }
-  function boxRelease() {
-    if (openBr('release').length) { toast('Ya hay una release en curso.'); return; }
-    var v = [prodVersion[0], prodVersion[1] + 1, 0], name = 'release/' + v.join('.');
-    if (G.branches[name]) { toast('Esa release ya existe.'); return; }
-    addBranch(name, 'release', 2, COL.release, 'develop'); G.branches[name].version = v;
-    doCommit(name, 'Prepara la versión ' + v.join('.'));
-    render(); renderBox(); toast('Rama creada: ' + name);
-  }
-  function boxHotfix() {
-    if (openBr('hotfix').length) { toast('Ya hay un hotfix en curso.'); return; }
-    var v = [prodVersion[0], prodVersion[1], prodVersion[2] + 1], name = 'hotfix/' + v.join('.');
-    if (G.branches[name]) { toast('Ese hotfix ya existe.'); return; }
-    addBranch(name, 'hotfix', 1, COL.hotfix, 'main'); G.branches[name].version = v;
-    doCommit(name, 'Corrige fallo crítico');
+  function createCustomBranch(type, name, color, fromBranch) {
+    var preferred = type === 'release' ? 2 : type === 'hotfix' ? 1 : null;
+    var lane = nextLane(preferred);
+    addBranch(name, type, lane, color, fromBranch);
+    var suffix = name.split('/').slice(1).join('/');
+    G.branches[name].version = parseSemver(suffix);
+    var initMsg = type === 'feature' ? 'Inicia ' + suffix
+      : type === 'release' ? 'Prepara la versión ' + suffix
+        : 'Corrige fallo crítico';
+    doCommit(name, initMsg);
     render(); renderBox(); toast('Rama creada: ' + name);
   }
   function boxPR() {
@@ -488,11 +582,14 @@
     });
   }
   function boxMerge(name, b) {
-    if (b.type === 'feature') { doMerge(name, 'develop', 'Merge ' + name); }
-    else {
-      var tag = 'v' + b.version.join('.');
+    if (b.type === 'feature') {
+      doMerge(name, 'develop', 'Merge ' + name);
+    } else {
+      var suffix = name.split('/').slice(1).join('/');
+      var tag = 'v' + suffix;
       doMerge(name, 'main', 'Merge ' + name, tag);
-      doMerge(name, 'develop', 'Merge ' + name); prodVersion = b.version.slice();
+      doMerge(name, 'develop', 'Merge ' + name);
+      if (b.version) prodVersion = b.version.slice();
     }
     logCmd('git branch -d ' + name); closed.add(name);
     render(); renderBox(); toast('Pull Request fusionado: ' + name);
