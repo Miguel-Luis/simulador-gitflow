@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Gitflow Simulator</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="styles.css">
+</head>
+
+<body>
+  <div class="gfx" id="gfx">
+    <h2 class="sr-only">Simulador interactivo de Gitflow con tutorial guiado y modo libre para crear ramas, commits y
+      pull requests.</h2>
+    <div class="hd">
+      <div class="ti">Gitflow <b>Simulator</b></div>
+      <div class="modes">
+        <button class="mb on" data-m="tut">Tutorial guiado</button>
+        <button class="mb" data-m="box">Sandbox libre</button>
+      </div>
+    </div>
+    <div class="graphwrap" id="gw">
+      <div class="lanes" id="lanes"></div>
+      <div class="scroll" id="scroll"><svg id="graph" xmlns="http://www.w3.org/2000/svg"></svg></div>
+      <div class="tip" id="tip"></div>
+    </div>
+    <div class="bottom">
+      <div class="pane" id="pane"></div>
+      <div class="term">
+        <div class="th"><span class="td" style="background:#ff5f57"></span>
+          <span class="td" style="background:#febc2e"></span>
+          <span class="td" style="background:#28c840"></span>
+          <span style="margin-left:5px">git</span>
+        </div>
+        <div class="tb-r" id="term"></div>
+      </div>
+    </div>
+    <div class="back" id="back"></div>
+    <div class="toast" id="toast"></div>
+  </div>
+  <script src="app.js"></script>
+</body>
+
+</html>
